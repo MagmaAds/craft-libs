@@ -234,9 +234,16 @@ impl<'a> ZipBundle<'a> {
 #[derive(Default)]
 pub struct ZipBundleWriter {
     entries: BTreeMap<String, Vec<u8>>,
+    limits: Limits,
 }
 
 impl ZipBundleWriter {
+    /// A writer that refuses an object larger than `limits` lets a reader open, so a bundle it
+    /// saves opens again under the same limits. The default writer uses [`Limits::default`].
+    pub fn with_limits(limits: Limits) -> Self {
+        Self { entries: BTreeMap::new(), limits }
+    }
+
     /// Adds or replaces the manifest bytes.
     pub fn set_manifest(&mut self, manifest: Vec<u8>) -> Result<()> {
         if manifest.is_empty() {
@@ -296,7 +303,7 @@ impl ZipBundleWriter {
                 return Err(Error::InvalidPath(path));
             }
             if is_object_path(&path) {
-                let _ = decode_object(&path, &bytes, 1 << 30)?;
+                let _ = decode_object(&path, &bytes, self.limits.max_decoded_object_bytes)?;
             }
             writer.add(&path, &bytes, Compression::Stored)?;
         }
@@ -424,8 +431,8 @@ impl DirectoryBundleWriter {
                     stats.reused_objects.push(path.clone());
                     continue;
                 }
-                let existing = read_bounded(&target, 1 << 30)?;
-                if decode_object(path, &existing, 1 << 30).is_ok() {
+                let existing = read_bounded(&target, bundle.limits.max_object_bytes)?;
+                if decode_object(path, &existing, bundle.limits.max_decoded_object_bytes).is_ok() {
                     if let Some(signature) = file_signature(&target)? {
                         self.verified.insert(path.clone(), CachedFile { signature, checked_at: generation });
                     }
@@ -434,7 +441,7 @@ impl DirectoryBundleWriter {
                     continue;
                 }
             }
-            let _ = decode_object(path, bytes, 1 << 30)?;
+            let _ = decode_object(path, bytes, bundle.limits.max_decoded_object_bytes)?;
             craft_atomic::atomic_write(&target, bytes).map_err(io_error)?;
             if let Some(signature) = file_signature(&target)? {
                 self.verified.insert(path.clone(), CachedFile { signature, checked_at: generation });

@@ -19,6 +19,14 @@ pub const fn manifest_depth(groups: usize) -> usize {
     3usize.saturating_mul(groups.saturating_add(1)).saturating_add(64)
 }
 
+/// Default [`Limits::max_blob_bytes`]: 4 GiB, the most one entry of a `.pcraft` ZIP can hold. A
+/// document's embedded smart objects are one blob, so it can be larger than any single source.
+#[cfg(target_pointer_width = "64")]
+pub const MAX_BLOB_BYTES: usize = 4 << 30;
+/// Default [`Limits::max_blob_bytes`]: 1 GiB, a share of the address space a 32-bit process has.
+#[cfg(not(target_pointer_width = "64"))]
+pub const MAX_BLOB_BYTES: usize = 1 << 30;
+
 /// Limits applied while reading a bundle from an untrusted source. The defaults are the ones
 /// PhotoCraft loads with. [`check_manifest`], [`parse_manifest`] and [`crate::read_manifest`]
 /// apply `max_manifest_bytes`, `max_depth` and `max_items`; the caller applies `max_blob_bytes`
@@ -31,7 +39,7 @@ pub const fn manifest_depth(groups: usize) -> usize {
 pub struct Limits {
     /// Largest `manifest.json`, in bytes (256 MiB).
     pub max_manifest_bytes: usize,
-    /// Largest decompressed blob, in bytes (1 GiB). The crate does not read blobs or apply this
+    /// Largest decompressed blob, in bytes ([`MAX_BLOB_BYTES`]). The crate does not read blobs or apply this
     /// limit: the caller that decompresses them enforces it.
     pub max_blob_bytes: usize,
     /// Most decompressed tile and blob bytes in one bundle (16 GiB). The crate does not read
@@ -48,7 +56,7 @@ impl Default for Limits {
     fn default() -> Self {
         Limits {
             max_manifest_bytes: 256 << 20,
-            max_blob_bytes: 1 << 30,
+            max_blob_bytes: MAX_BLOB_BYTES,
             max_total_bytes: 16 << 30,
             max_depth: manifest_depth(MAX_GROUP_DEPTH),
             max_items: MAX_MANIFEST_ITEMS,
